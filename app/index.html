@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>StockOut Intel — Replenishment Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg: #12151A;
+    --panel: #1A1E26;
+    --panel-2: #20242E;
+    --line: #2B3040;
+    --text: #E9ECF1;
+    --muted: #8B93A6;
+    --muted-2: #5C6478;
+    --critical: #FF5A36;
+    --high: #F2A73B;
+    --watch: #4C9AFF;
+    --low: #2FBF8F;
+    --mono: 'IBM Plex Mono', monospace;
+    --display: 'Oswald', sans-serif;
+    --body: 'Inter', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--body);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1360px; margin:0 auto; padding:28px 32px 60px;}
+
+  /* ---------- Header ---------- */
+  .console-header{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    border-bottom:2px solid var(--line); padding-bottom:18px; margin-bottom:22px;
+    flex-wrap:wrap; gap:16px;
+  }
+  .eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em; color:var(--muted-2);
+    text-transform:uppercase; margin-bottom:6px;
+  }
+  h1{
+    font-family:var(--display); font-weight:700; font-size:34px; letter-spacing:.01em;
+    margin:0; text-transform:uppercase;
+  }
+  h1 span{color:var(--critical);}
+  .subline{color:var(--muted); font-size:13.5px; margin-top:6px;}
+  .as-of{
+    font-family:var(--mono); font-size:12.5px; color:var(--muted); text-align:right;
+  }
+  .as-of b{color:var(--text); font-weight:600;}
+  .live-dot{
+    display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:var(--low); margin-right:6px; box-shadow:0 0 0 3px rgba(47,191,143,.18);
+  }
+
+  /* ---------- KPI strip ---------- */
+  .kpi-row{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:1px;
+    background:var(--line); border:1px solid var(--line); margin-bottom:26px;
+    border-radius:6px; overflow:hidden;
+  }
+  .kpi{background:var(--panel); padding:16px 18px;}
+  .kpi .label{font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; color:var(--muted-2); text-transform:uppercase;}
+  .kpi .value{font-family:var(--display); font-size:30px; margin-top:6px; font-weight:600;}
+  .kpi .unit{font-size:14px; color:var(--muted); font-weight:400; margin-left:4px;}
+  .kpi.crit .value{color:var(--critical);}
+  .kpi.high .value{color:var(--high);}
+  .kpi.speed .value{color:var(--low);}
+  .kpi .delta{font-size:11.5px; color:var(--muted); margin-top:4px;}
+
+  /* ---------- Grid layout ---------- */
+  .grid{display:grid; grid-template-columns: 1.35fr 1fr; gap:20px; margin-bottom:20px;}
+  @media(max-width:980px){.grid{grid-template-columns:1fr;} .kpi-row{grid-template-columns:repeat(2,1fr);}}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:18px 20px 20px;
+  }
+  .panel h2{
+    font-family:var(--display); font-size:14px; text-transform:uppercase; letter-spacing:.06em;
+    margin:0 0 3px; font-weight:600;
+  }
+  .panel .desc{color:var(--muted); font-size:12px; margin-bottom:14px;}
+
+  /* ---------- Manifest / replenishment queue ---------- */
+  .manifest{max-height:520px; overflow-y:auto; border-top:1px dashed var(--line);}
+  .ticket{
+    display:grid; grid-template-columns: 30px 1fr 90px 110px;
+    align-items:center; gap:12px; padding:10px 4px; border-bottom:1px dashed var(--line);
+    font-size:12.5px;
+  }
+  .ticket:hover{background:var(--panel-2);}
+  .rank{font-family:var(--mono); color:var(--muted-2); font-size:11px;}
+  .item-name{display:flex; flex-direction:column;}
+  .item-name .sku{font-family:var(--mono); font-size:12px; color:var(--text);}
+  .item-name .meta{font-size:11px; color:var(--muted); margin-top:2px;}
+  .gauge-wrap{display:flex; flex-direction:column; gap:3px;}
+  .gauge{height:5px; background:#2A2F3B; border-radius:3px; overflow:hidden;}
+  .gauge-fill{height:100%; border-radius:3px;}
+  .dos-label{font-family:var(--mono); font-size:10.5px; color:var(--muted);}
+  .tier-pill{
+    font-family:var(--mono); font-size:10.5px; text-align:center; padding:4px 8px;
+    border-radius:3px; letter-spacing:.04em; text-transform:uppercase; font-weight:600;
+  }
+  .tier-Critical{background:rgba(255,90,54,.14); color:var(--critical); border:1px solid rgba(255,90,54,.4);}
+  .tier-High{background:rgba(242,167,59,.14); color:var(--high); border:1px solid rgba(242,167,59,.4);}
+  .tier-Watch{background:rgba(76,154,255,.14); color:var(--watch); border:1px solid rgba(76,154,255,.4);}
+  .tier-Low{background:rgba(47,191,143,.14); color:var(--low); border:1px solid rgba(47,191,143,.4);}
+
+  .manifest::-webkit-scrollbar{width:8px;}
+  .manifest::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+
+  /* ---------- Store floor heatmap ---------- */
+  .floor-grid{
+    display:grid; grid-template-columns:repeat(25, 1fr); gap:3px; margin-top:4px;
+  }
+  .cell{aspect-ratio:1; border-radius:2px; position:relative; cursor:default;}
+  .cell:hover::after{
+    content:attr(data-tip); position:absolute; bottom:120%; left:50%; transform:translateX(-50%);
+    background:#0C0E12; color:var(--text); font-family:var(--mono); font-size:10.5px;
+    padding:5px 7px; border-radius:4px; white-space:nowrap; z-index:5; border:1px solid var(--line);
+  }
+  .legend{display:flex; gap:14px; margin-top:12px; font-size:11px; color:var(--muted);}
+  .legend .swatch{display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:middle;}
+
+  /* ---------- charts ---------- */
+  .chart-box{position:relative; height:210px;}
+  .chart-box.tall{height:260px;}
+
+  /* ---------- benchmark section ---------- */
+  .accel-section{margin-top:6px;}
+  .accel-grid{display:grid; grid-template-columns: 1.1fr 1fr; gap:20px;}
+  @media(max-width:980px){.accel-grid{grid-template-columns:1fr;}}
+  .accel-note{font-size:12.5px; color:var(--muted); line-height:1.65;}
+  .accel-note b{color:var(--text); font-weight:600;}
+  .accel-note .tag{
+    display:inline-block; font-family:var(--mono); font-size:10px; padding:2px 6px;
+    border-radius:3px; margin-right:6px; letter-spacing:.03em;
+  }
+  .tag.measured{background:rgba(47,191,143,.15); color:var(--low); border:1px solid rgba(47,191,143,.35);}
+  .tag.published{background:rgba(76,154,255,.15); color:var(--watch); border:1px solid rgba(76,154,255,.35);}
+  .source-line{font-size:10.5px; color:var(--muted-2); margin-top:14px; line-height:1.6;}
+  .source-line a{color:var(--muted-2);}
+
+  footer{margin-top:30px; border-top:1px solid var(--line); padding-top:16px; font-size:11px; color:var(--muted-2); font-family:var(--mono);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="console-header">
+    <div>
+      <div class="eyebrow">Regional Inventory Operations</div>
+      <h1>STOCKOUT <span>INTEL</span></h1>
+      <div class="subline">Daily replenishment risk console — ranks every store-SKU combination before the 7:00 AM truck cutoff.</div>
+    </div>
+    <div class="as-of">
+      <div><span class="live-dot"></span>Snapshot as of <b id="asOfDate">—</b></div>
+      <div style="margin-top:4px;">300 stores · 200 SKUs · 60,000 combinations scored</div>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="kpi crit">
+      <div class="label">Critical — Ship Today</div>
+      <div class="value" id="kpiCritical">—</div>
+      <div class="delta">Days of supply ≈ 0</div>
+    </div>
+    <div class="kpi high">
+      <div class="label">High Risk</div>
+      <div class="value" id="kpiHigh">—</div>
+      <div class="delta">Add to tomorrow's run</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Fleet Avg Risk</div>
+      <div class="value" id="kpiAvg">—<span class="unit">/100</span></div>
+      <div class="delta">Across all 60,000 rows</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Rows Scored Tonight</div>
+      <div class="value">10.8<span class="unit">M</span></div>
+      <div class="delta">6 months × 300 stores × 200 SKUs</div>
+    </div>
+    <div class="kpi speed">
+      <div class="label">Batch Runtime (CPU)</div>
+      <div class="value" id="kpiRuntime">—<span class="unit">s</span></div>
+      <div class="delta">See acceleration case below ↓</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Replenishment Manifest</h2>
+      <div class="desc">Ranked highest risk first — this is the list the ops manager acts on before trucks load.</div>
+      <div class="manifest" id="manifest"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Risk by Category</h2>
+      <div class="desc">Where the pressure is concentrated across the assortment.</div>
+      <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+      <h2 style="margin-top:22px;">14-Day Fleet Trend</h2>
+      <div class="desc">Average risk score, all stores &amp; SKUs.</div>
+      <div class="chart-box" style="height:120px;"><canvas id="trendChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2>Store Floor — All 300 Locations</h2>
+    <div class="desc">One tile per store, colored by average replenishment risk today. Hover a tile for detail.</div>
+    <div class="floor-grid" id="floorGrid"></div>
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--low);"></span>Low</span>
+      <span><span class="swatch" style="background:var(--watch);"></span>Watch</span>
+      <span><span class="swatch" style="background:var(--high);"></span>High</span>
+      <span><span class="swatch" style="background:var(--critical);"></span>Critical</span>
+    </div>
+  </div>
+
+  <div class="panel accel-section">
+    <h2>Why This Runs on GPUs, Not Just Laptops</h2>
+    <div class="desc">The bottleneck is the nightly feature-engineering pass: rolling 7/14/30-day velocity, lag features, and volatility, computed per store-SKU series — 60,000 independent time series every night.</div>
+    <div class="accel-grid">
+      <div class="chart-box tall"><canvas id="benchChart"></canvas></div>
+      <div class="accel-note">
+        <p><span class="tag measured">MEASURED HERE</span>On a single CPU core in this environment, computing rolling-velocity features scales from <b>11.6s at 300K rows</b> (5,000 series) to <b>83.5s at 3.6M rows</b> (30,000 series) to <b>155.7s at 10.8M rows</b> (60,000 series) — the modest 6-month slice used in this demo. A real chain's <b>multi-year history</b> across a full assortment pushes this into <b>hours</b>, which doesn't fit inside an overnight batch window that has to finish before store open.</p>
+        <p><span class="tag published">PUBLISHED, NVIDIA</span>This is exactly the groupby/rolling-window workload <b>cudf.pandas</b> accelerates with no code rewrite (<code>%load_ext cudf.pandas</code>) — NVIDIA reports <b>up to 150x</b> on the DuckDB benchmark suite and <b>up to 50x</b> on Google Colab L4 GPUs for comparable groupby/join-heavy pipelines, and a 1-billion-row groupby aggregate completing in <b>17 seconds on an A100</b>. For the distributed nightly job across the full historical warehouse, the <b>RAPIDS Accelerator for Apache Spark</b> reports <b>5.7x</b> speedup and <b>4.5x cost reduction</b> on NVIDIA's 3TB decision-support benchmark, with no Spark code changes.</p>
+        <p style="margin-top:10px;">In practice: the analyst's interactive notebook goes from "run it, get coffee" to sub-second iteration, and the nightly batch job that currently risks missing the 7 AM cutoff finishes with headroom to spare — which is the actual decision-quality win: a fresher, fuller-history model scored in time to matter.</p>
+        <div class="source-line">
+          Sources: NVIDIA Developer Blog, "RAPIDS cuDF Accelerates pandas Nearly 150x with Zero Code Changes"; "RAPIDS cuDF Instantly Accelerates pandas up to 50x on Google Colab"; "Scaling Up to One Billion Rows of Data in pandas using RAPIDS cuDF"; NVIDIA Decision Support Benchmark 3TB, RAPIDS Accelerator for Apache Spark release 23.02.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>STOCKOUT INTEL // PIPELINE: CLOUD STORAGE → BIGQUERY → SPARK RAPIDS → CUDF.PANDAS → GKE (NVIDIA GPU) → LOOKER — SYNTHETIC DEMO DATA</footer>
+</div>
+
+<script>
+const DATA = {"summary": {"as_of_date": "2026-06-29", "total_sku_store_rows": 60000, "n_stores": 300, "n_skus": 200, "critical_count": 7335, "high_count": 4810, "avg_risk": 25.9, "pipeline_timings": {"load_seconds": 7.685334730000022, "feature_engineering_seconds": 160.88901149100002, "scoring_seconds": 5.1661330279998765, "total_seconds": 173.74047924899992, "rows": 10800000}}, "tier_counts": {"Critical": 7335, "High": 4810, "Watch": 8289, "Low": 39566}, "category_breakdown": [{"category": "Beverages", "avg_risk": 26.4, "critical_or_high": 2309, "n_skus": 11100}, {"category": "Beauty", "avg_risk": 26.1, "critical_or_high": 1733, "n_skus": 8400}, {"category": "Cold & Flu", "avg_risk": 26.1, "critical_or_high": 2029, "n_skus": 9900}, {"category": "Snacks", "avg_risk": 25.9, "critical_or_high": 1578, "n_skus": 7800}, {"category": "Baby Care", "avg_risk": 25.7, "critical_or_high": 2436, "n_skus": 12000}, {"category": "Household", "avg_risk": 25.1, "critical_or_high": 2060, "n_skus": 10800}], "store_risk": [{"store_id": 208, "avg_risk": 32.1, "critical_count": 34}, {"store_id": 249, "avg_risk": 31.8, "critical_count": 30}, {"store_id": 50, "avg_risk": 31.7, "critical_count": 29}, {"store_id": 247, "avg_risk": 31.5, "critical_count": 33}, {"store_id": 34, "avg_risk": 31.3, "critical_count": 31}, {"store_id": 21, "avg_risk": 31.1, "critical_count": 34}, {"store_id": 88, "avg_risk": 31.0, "critical_count": 34}, {"store_id": 264, "avg_risk": 30.8, "critical_count": 33}, {"store_id": 18, "avg_risk": 30.7, "critical_count": 33}, {"store_id": 42, "avg_risk": 30.6, "critical_count": 27}, {"store_id": 251, "avg_risk": 30.6, "critical_count": 32}, {"store_id": 136, "avg_risk": 30.5, "critical_count": 26}, {"store_id": 281, "avg_risk": 30.5, "critical_count": 34}, {"store_id": 51, "avg_risk": 30.4, "critical_count": 28}, {"store_id": 56, "avg_risk": 30.4, "critical_count": 34}, {"store_id": 209, "avg_risk": 30.1, "critical_count": 31}, {"store_id": 246, "avg_risk": 30.1, "critical_count": 27}, {"store_id": 146, "avg_risk": 29.9, "critical_count": 34}, {"store_id": 55, "avg_risk": 29.7, "critical_count": 27}, {"store_id": 223, "avg_risk": 29.7, "critical_count": 36}, {"store_id": 277, "avg_risk": 29.7, "critical_count": 27}, {"store_id": 60, "avg_risk": 29.7, "critical_count": 39}, {"store_id": 26, "avg_risk": 29.6, "critical_count": 35}, {"store_id": 262, "avg_risk": 29.6, "critical_count": 27}, {"store_id": 215, "avg_risk": 29.3, "critical_count": 32}, {"store_id": 148, "avg_risk": 29.3, "critical_count": 29}, {"store_id": 83, "avg_risk": 29.2, "critical_count": 32}, {"store_id": 291, "avg_risk": 29.1, "critical_count": 27}, {"store_id": 119, "avg_risk": 29.1, "critical_count": 33}, {"store_id": 270, "avg_risk": 29.1, "critical_count": 24}, {"store_id": 227, "avg_risk": 29.1, "critical_count": 31}, {"store_id": 180, "avg_risk": 29.1, "critical_count": 30}, {"store_id": 47, "avg_risk": 29.1, "critical_count": 26}, {"store_id": 201, "avg_risk": 29.1, "critical_count": 30}, {"store_id": 101, "avg_risk": 29.0, "critical_count": 29}, {"store_id": 151, "avg_risk": 29.0, "critical_count": 31}, {"store_id": 7, "avg_risk": 29.0, "critical_count": 29}, {"store_id": 203, "avg_risk": 29.0, "critical_count": 26}, {"store_id": 2, "avg_risk": 29.0, "critical_count": 27}, {"store_id": 113, "avg_risk": 28.9, "critical_count": 30}, {"store_id": 293, "avg_risk": 28.8, "critical_count": 32}, {"store_id": 94, "avg_risk": 28.7, "critical_count": 35}, {"store_id": 299, "avg_risk": 28.6, "critical_count": 31}, {"store_id": 258, "avg_risk": 28.6, "critical_count": 28}, {"store_id": 165, "avg_risk": 28.5, "critical_count": 24}, {"store_id": 70, "avg_risk": 28.5, "critical_count": 31}, {"store_id": 99, "avg_risk": 28.4, "critical_count": 30}, {"store_id": 137, "avg_risk": 28.4, "critical_count": 29}, {"store_id": 3, "avg_risk": 28.3, "critical_count": 31}, {"store_id": 78, "avg_risk": 28.3, "critical_count": 32}, {"store_id": 15, "avg_risk": 28.2, "critical_count": 31}, {"store_id": 233, "avg_risk": 28.2, "critical_count": 30}, {"store_id": 235, "avg_risk": 28.1, "critical_count": 27}, {"store_id": 282, "avg_risk": 28.1, "critical_count": 30}, {"store_id": 16, "avg_risk": 28.0, "critical_count": 29}, {"store_id": 256, "avg_risk": 28.0, "critical_count": 26}, {"store_id": 23, "avg_risk": 28.0, "critical_count": 28}, {"store_id": 1, "avg_risk": 27.9, "critical_count": 25}, {"store_id": 218, "avg_risk": 27.9, "critical_count": 31}, {"store_id": 97, "avg_risk": 27.9, "critical_count": 27}, {"store_id": 244, "avg_risk": 27.9, "critical_count": 31}, {"store_id": 190, "avg_risk": 27.9, "critical_count": 25}, {"store_id": 108, "avg_risk": 27.8, "critical_count": 27}, {"store_id": 243, "avg_risk": 27.8, "critical_count": 30}, {"store_id": 45, "avg_risk": 27.7, "critical_count": 26}, {"store_id": 13, "avg_risk": 27.7, "critical_count": 27}, {"store_id": 166, "avg_risk": 27.6, "critical_count": 26}, {"store_id": 184, "avg_risk": 27.6, "critical_count": 28}, {"store_id": 225, "avg_risk": 27.6, "critical_count": 28}, {"store_id": 40, "avg_risk": 27.6, "critical_count": 31}, {"store_id": 52, "avg_risk": 27.6, "critical_count": 28}, {"store_id": 61, "avg_risk": 27.6, "critical_count": 26}, {"store_id": 290, "avg_risk": 27.6, "critical_count": 27}, {"store_id": 115, "avg_risk": 27.6, "critical_count": 26}, {"store_id": 5, "avg_risk": 27.4, "critical_count": 28}, {"store_id": 269, "avg_risk": 27.4, "critical_count": 24}, {"store_id": 134, "avg_risk": 27.4, "critical_count": 24}, {"store_id": 230, "avg_risk": 27.4, "critical_count": 31}, {"store_id": 41, "avg_risk": 27.4, "critical_count": 29}, {"store_id": 86, "avg_risk": 27.4, "critical_count": 28}, {"store_id": 229, "avg_risk": 27.3, "critical_count": 23}, {"store_id": 10, "avg_risk": 27.3, "critical_count": 30}, {"store_id": 102, "avg_risk": 27.3, "critical_count": 29}, {"store_id": 288, "avg_risk": 27.3, "critical_count": 29}, {"store_id": 255, "avg_risk": 27.2, "critical_count": 23}, {"store_id": 236, "avg_risk": 27.2, "critical_count": 30}, {"store_id": 37, "avg_risk": 27.2, "critical_count": 21}, {"store_id": 211, "avg_risk": 27.1, "critical_count": 31}, {"store_id": 141, "avg_risk": 27.0, "critical_count": 23}, {"store_id": 153, "avg_risk": 27.0, "critical_count": 29}, {"store_id": 177, "avg_risk": 27.0, "critical_count": 23}, {"store_id": 57, "avg_risk": 27.0, "critical_count": 28}, {"store_id": 250, "avg_risk": 26.9, "critical_count": 26}, {"store_id": 198, "avg_risk": 26.9, "critical_count": 26}, {"store_id": 196, "avg_risk": 26.8, "critical_count": 24}, {"store_id": 173, "avg_risk": 26.8, "critical_count": 28}, {"store_id": 84, "avg_risk": 26.8, "critical_count": 24}, {"store_id": 79, "avg_risk": 26.8, "critical_count": 28}, {"store_id": 135, "avg_risk": 26.8, "critical_count": 23}, {"store_id": 24, "avg_risk": 26.8, "critical_count": 29}, {"store_id": 149, "avg_risk": 26.8, "critical_count": 26}, {"store_id": 296, "avg_risk": 26.8, "critical_count": 25}, {"store_id": 49, "avg_risk": 26.7, "critical_count": 27}, {"store_id": 279, "avg_risk": 26.6, "critical_count": 32}, {"store_id": 193, "avg_risk": 26.6, "critical_count": 23}, {"store_id": 179, "avg_risk": 26.5, "critical_count": 25}, {"store_id": 127, "avg_risk": 26.5, "critical_count": 26}, {"store_id": 145, "avg_risk": 26.5, "critical_count": 22}, {"store_id": 228, "avg_risk": 26.5, "critical_count": 30}, {"store_id": 58, "avg_risk": 26.5, "critical_count": 25}, {"store_id": 147, "avg_risk": 26.4, "critical_count": 23}, {"store_id": 161, "avg_risk": 26.4, "critical_count": 25}, {"store_id": 105, "avg_risk": 26.4, "critical_count": 23}, {"store_id": 139, "avg_risk": 26.4, "critical_count": 27}, {"store_id": 273, "avg_risk": 26.4, "critical_count": 24}, {"store_id": 19, "avg_risk": 26.4, "critical_count": 24}, {"store_id": 96, "avg_risk": 26.4, "critical_count": 27}, {"store_id": 213, "avg_risk": 26.3, "critical_count": 29}, {"store_id": 144, "avg_risk": 26.3, "critical_count": 28}, {"store_id": 160, "avg_risk": 26.3, "critical_count": 26}, {"store_id": 189, "avg_risk": 26.3, "critical_count": 26}, {"store_id": 174, "avg_risk": 26.3, "critical_count": 21}, {"store_id": 214, "avg_risk": 26.3, "critical_count": 27}, {"store_id": 202, "avg_risk": 26.3, "critical_count": 26}, {"store_id": 29, "avg_risk": 26.2, "critical_count": 24}, {"store_id": 36, "avg_risk": 26.2, "critical_count": 19}, {"store_id": 207, "avg_risk": 26.2, "critical_count": 29}, {"store_id": 240, "avg_risk": 26.2, "critical_count": 24}, {"store_id": 156, "avg_risk": 26.2, "critical_count": 23}, {"store_id": 89, "avg_risk": 26.1, "critical_count": 21}, {"store_id": 92, "avg_risk": 26.1, "critical_count": 28}, {"store_id": 268, "avg_risk": 26.1, "critical_count": 25}, {"store_id": 109, "avg_risk": 26.1, "critical_count": 26}, {"store_id": 130, "avg_risk": 26.1, "critical_count": 25}, {"store_id": 20, "avg_risk": 26.1, "critical_count": 22}, {"store_id": 65, "avg_risk": 26.1, "critical_count": 26}, {"store_id": 224, "avg_risk": 26.0, "critical_count": 24}, {"store_id": 252, "avg_risk": 26.0, "critical_count": 19}, {"store_id": 294, "avg_risk": 26.0, "critical_count": 25}, {"store_id": 261, "avg_risk": 26.0, "critical_count": 22}, {"store_id": 132, "avg_risk": 26.0, "critical_count": 18}, {"store_id": 114, "avg_risk": 26.0, "critical_count": 22}, {"store_id": 276, "avg_risk": 25.9, "critical_count": 26}, {"store_id": 80, "avg_risk": 25.9, "critical_count": 24}, {"store_id": 103, "avg_risk": 25.9, "critical_count": 30}, {"store_id": 133, "avg_risk": 25.9, "critical_count": 22}, {"store_id": 25, "avg_risk": 25.9, "critical_count": 18}, {"store_id": 35, "avg_risk": 25.9, "critical_count": 17}, {"store_id": 178, "avg_risk": 25.9, "critical_count": 24}, {"store_id": 220, "avg_risk": 25.9, "critical_count": 20}, {"store_id": 68, "avg_risk": 25.8, "critical_count": 31}, {"store_id": 128, "avg_risk": 25.8, "critical_count": 25}, {"store_id": 33, "avg_risk": 25.8, "critical_count": 23}, {"store_id": 142, "avg_risk": 25.8, "critical_count": 26}, {"store_id": 253, "avg_risk": 25.8, "critical_count": 21}, {"store_id": 263, "avg_risk": 25.7, "critical_count": 23}, {"store_id": 275, "avg_risk": 25.7, "critical_count": 20}, {"store_id": 274, "avg_risk": 25.7, "critical_count": 25}, {"store_id": 30, "avg_risk": 25.7, "critical_count": 22}, {"store_id": 66, "avg_risk": 25.6, "critical_count": 26}, {"store_id": 140, "avg_risk": 25.5, "critical_count": 18}, {"store_id": 286, "avg_risk": 25.5, "critical_count": 24}, {"store_id": 254, "avg_risk": 25.4, "critical_count": 25}, {"store_id": 162, "avg_risk": 25.4, "critical_count": 17}, {"store_id": 280, "avg_risk": 25.4, "critical_count": 26}, {"store_id": 125, "avg_risk": 25.4, "critical_count": 22}, {"store_id": 292, "avg_risk": 25.4, "critical_count": 23}, {"store_id": 27, "avg_risk": 25.4, "critical_count": 24}, {"store_id": 17, "avg_risk": 25.4, "critical_count": 25}, {"store_id": 158, "avg_risk": 25.3, "critical_count": 25}, {"store_id": 28, "avg_risk": 25.3, "critical_count": 22}, {"store_id": 124, "avg_risk": 25.3, "critical_count": 21}, {"store_id": 98, "avg_risk": 25.3, "critical_count": 19}, {"store_id": 77, "avg_risk": 25.3, "critical_count": 28}, {"store_id": 210, "avg_risk": 25.3, "critical_count": 26}, {"store_id": 260, "avg_risk": 25.2, "critical_count": 22}, {"store_id": 72, "avg_risk": 25.2, "critical_count": 21}, {"store_id": 87, "avg_risk": 25.2, "critical_count": 26}, {"store_id": 170, "avg_risk": 25.1, "critical_count": 24}, {"store_id": 194, "avg_risk": 25.1, "critical_count": 18}, {"store_id": 48, "avg_risk": 25.1, "critical_count": 23}, {"store_id": 172, "avg_risk": 25.1, "critical_count": 23}, {"store_id": 112, "avg_risk": 25.1, "critical_count": 23}, {"store_id": 31, "avg_risk": 25.0, "critical_count": 22}, {"store_id": 91, "avg_risk": 25.0, "critical_count": 16}, {"store_id": 267, "avg_risk": 25.0, "critical_count": 27}, {"store_id": 64, "avg_risk": 25.0, "critical_count": 27}, {"store_id": 222, "avg_risk": 25.0, "critical_count": 25}, {"store_id": 116, "avg_risk": 24.9, "critical_count": 24}, {"store_id": 219, "avg_risk": 24.9, "critical_count": 24}, {"store_id": 245, "avg_risk": 24.9, "critical_count": 21}, {"store_id": 182, "avg_risk": 24.9, "critical_count": 22}, {"store_id": 95, "avg_risk": 24.9, "critical_count": 21}, {"store_id": 8, "avg_risk": 24.9, "critical_count": 21}, {"store_id": 129, "avg_risk": 24.9, "critical_count": 21}, {"store_id": 123, "avg_risk": 24.9, "critical_count": 23}, {"store_id": 169, "avg_risk": 24.8, "critical_count": 27}, {"store_id": 187, "avg_risk": 24.8, "critical_count": 25}, {"store_id": 197, "avg_risk": 24.8, "critical_count": 24}, {"store_id": 117, "avg_risk": 24.8, "critical_count": 20}, {"store_id": 9, "avg_risk": 24.8, "critical_count": 22}, {"store_id": 100, "avg_risk": 24.8, "critical_count": 25}, {"store_id": 90, "avg_risk": 24.8, "critical_count": 24}, {"store_id": 81, "avg_risk": 24.8, "critical_count": 23}, {"store_id": 283, "avg_risk": 24.8, "critical_count": 26}, {"store_id": 241, "avg_risk": 24.7, "critical_count": 24}, {"store_id": 205, "avg_risk": 24.7, "critical_count": 21}, {"store_id": 54, "avg_risk": 24.7, "critical_count": 20}, {"store_id": 287, "avg_risk": 24.6, "critical_count": 17}, {"store_id": 278, "avg_risk": 24.6, "critical_count": 23}, {"store_id": 216, "avg_risk": 24.6, "critical_count": 23}, {"store_id": 63, "avg_risk": 24.6, "critical_count": 19}, {"store_id": 157, "avg_risk": 24.6, "critical_count": 17}, {"store_id": 257, "avg_risk": 24.5, "critical_count": 25}, {"store_id": 242, "avg_risk": 24.5, "critical_count": 21}, {"store_id": 238, "avg_risk": 24.5, "critical_count": 20}, {"store_id": 53, "avg_risk": 24.5, "critical_count": 21}, {"store_id": 12, "avg_risk": 24.5, "critical_count": 24}, {"store_id": 265, "avg_risk": 24.5, "critical_count": 19}, {"store_id": 181, "avg_risk": 24.5, "critical_count": 19}, {"store_id": 200, "avg_risk": 24.4, "critical_count": 24}, {"store_id": 188, "avg_risk": 24.4, "critical_count": 27}, {"store_id": 167, "avg_risk": 24.4, "critical_count": 19}, {"store_id": 74, "avg_risk": 24.4, "critical_count": 24}, {"store_id": 285, "avg_risk": 24.4, "critical_count": 23}, {"store_id": 232, "avg_risk": 24.4, "critical_count": 21}, {"store_id": 171, "avg_risk": 24.4, "critical_count": 23}, {"store_id": 297, "avg_risk": 24.4, "critical_count": 22}, {"store_id": 212, "avg_risk": 24.3, "critical_count": 19}, {"store_id": 46, "avg_risk": 24.3, "critical_count": 25}, {"store_id": 32, "avg_risk": 24.3, "critical_count": 26}, {"store_id": 152, "avg_risk": 24.2, "critical_count": 24}, {"store_id": 237, "avg_risk": 24.2, "critical_count": 27}, {"store_id": 206, "avg_risk": 24.2, "critical_count": 21}, {"store_id": 38, "avg_risk": 24.2, "critical_count": 23}, {"store_id": 22, "avg_risk": 24.1, "critical_count": 23}, {"store_id": 118, "avg_risk": 24.1, "critical_count": 20}, {"store_id": 298, "avg_risk": 24.1, "critical_count": 19}, {"store_id": 248, "avg_risk": 24.1, "critical_count": 20}, {"store_id": 231, "avg_risk": 24.0, "critical_count": 22}, {"store_id": 164, "avg_risk": 24.0, "critical_count": 23}, {"store_id": 122, "avg_risk": 23.9, "critical_count": 21}, {"store_id": 121, "avg_risk": 23.9, "critical_count": 16}, {"store_id": 131, "avg_risk": 23.9, "critical_count": 20}, {"store_id": 75, "avg_risk": 23.9, "critical_count": 21}, {"store_id": 176, "avg_risk": 23.9, "critical_count": 17}, {"store_id": 120, "avg_risk": 23.8, "critical_count": 23}, {"store_id": 163, "avg_risk": 23.8, "critical_count": 19}, {"store_id": 192, "avg_risk": 23.7, "critical_count": 24}, {"store_id": 234, "avg_risk": 23.7, "critical_count": 23}, {"store_id": 217, "avg_risk": 23.7, "critical_count": 26}, {"store_id": 106, "avg_risk": 23.7, "critical_count": 21}, {"store_id": 69, "avg_risk": 23.6, "critical_count": 24}, {"store_id": 295, "avg_risk": 23.6, "critical_count": 17}, {"store_id": 67, "avg_risk": 23.5, "critical_count": 22}, {"store_id": 59, "avg_risk": 23.5, "critical_count": 22}, {"store_id": 266, "avg_risk": 23.4, "critical_count": 22}, {"store_id": 226, "avg_risk": 23.4, "critical_count": 21}, {"store_id": 186, "avg_risk": 23.3, "critical_count": 21}, {"store_id": 271, "avg_risk": 23.3, "critical_count": 19}, {"store_id": 6, "avg_risk": 23.2, "critical_count": 21}, {"store_id": 168, "avg_risk": 23.2, "critical_count": 20}, {"store_id": 175, "avg_risk": 23.2, "critical_count": 24}, {"store_id": 111, "avg_risk": 23.2, "critical_count": 15}, {"store_id": 143, "avg_risk": 23.2, "critical_count": 22}, {"store_id": 195, "avg_risk": 23.0, "critical_count": 22}, {"store_id": 0, "avg_risk": 23.0, "critical_count": 18}, {"store_id": 104, "avg_risk": 22.9, "critical_count": 23}, {"store_id": 93, "avg_risk": 22.9, "critical_count": 26}, {"store_id": 259, "avg_risk": 22.9, "critical_count": 22}, {"store_id": 272, "avg_risk": 22.8, "critical_count": 22}, {"store_id": 126, "avg_risk": 22.8, "critical_count": 21}, {"store_id": 183, "avg_risk": 22.8, "critical_count": 22}, {"store_id": 199, "avg_risk": 22.7, "critical_count": 21}, {"store_id": 154, "avg_risk": 22.7, "critical_count": 15}, {"store_id": 221, "avg_risk": 22.7, "critical_count": 20}, {"store_id": 39, "avg_risk": 22.6, "critical_count": 18}, {"store_id": 284, "avg_risk": 22.5, "critical_count": 19}, {"store_id": 138, "avg_risk": 22.3, "critical_count": 25}, {"store_id": 239, "avg_risk": 22.3, "critical_count": 20}, {"store_id": 191, "avg_risk": 22.3, "critical_count": 20}, {"store_id": 76, "avg_risk": 22.3, "critical_count": 17}, {"store_id": 159, "avg_risk": 22.3, "critical_count": 17}, {"store_id": 43, "avg_risk": 22.1, "critical_count": 17}, {"store_id": 71, "avg_risk": 22.1, "critical_count": 19}, {"store_id": 82, "avg_risk": 21.9, "critical_count": 25}, {"store_id": 4, "avg_risk": 21.6, "critical_count": 19}, {"store_id": 185, "avg_risk": 21.5, "critical_count": 22}, {"store_id": 11, "avg_risk": 21.5, "critical_count": 20}, {"store_id": 110, "avg_risk": 21.4, "critical_count": 18}, {"store_id": 150, "avg_risk": 21.3, "critical_count": 15}, {"store_id": 85, "avg_risk": 21.0, "critical_count": 15}, {"store_id": 44, "avg_risk": 21.0, "critical_count": 18}, {"store_id": 204, "avg_risk": 20.4, "critical_count": 21}, {"store_id": 73, "avg_risk": 20.1, "critical_count": 11}, {"store_id": 62, "avg_risk": 20.0, "critical_count": 14}, {"store_id": 289, "avg_risk": 19.6, "critical_count": 19}, {"store_id": 155, "avg_risk": 19.6, "critical_count": 15}, {"store_id": 107, "avg_risk": 19.3, "critical_count": 14}, {"store_id": 14, "avg_risk": 18.8, "critical_count": 14}], "risk_trend": [{"date": "2026-06-02", "risk_score": 21.5}, {"date": "2026-06-03", "risk_score": 24.4}, {"date": "2026-06-04", "risk_score": 27.2}, {"date": "2026-06-05", "risk_score": 29.5}, {"date": "2026-06-06", "risk_score": 33.0}, {"date": "2026-06-07", "risk_score": 36.7}, {"date": "2026-06-08", "risk_score": 40.4}, {"date": "2026-06-09", "risk_score": 19.0}, {"date": "2026-06-10", "risk_score": 21.7}, {"date": "2026-06-11", "risk_score": 23.6}, {"date": "2026-06-12", "risk_score": 26.3}, {"date": "2026-06-13", "risk_score": 29.1}, {"date": "2026-06-14", "risk_score": 31.8}, {"date": "2026-06-15", "risk_score": 35.2}, {"date": "2026-06-16", "risk_score": 40.1}, {"date": "2026-06-17", "risk_score": 18.7}, {"date": "2026-06-18", "risk_score": 20.3}, {"date": "2026-06-19", "risk_score": 22.3}, {"date": "2026-06-20", "risk_score": 25.0}, {"date": "2026-06-21", "risk_score": 27.8}, {"date": "2026-06-22", "risk_score": 30.8}, {"date": "2026-06-23", "risk_score": 35.1}, {"date": "2026-06-24", "risk_score": 39.7}, {"date": "2026-06-25", "risk_score": 18.4}, {"date": "2026-06-26", "risk_score": 20.2}, {"date": "2026-06-27", "risk_score": 22.2}, {"date": "2026-06-28", "risk_score": 24.5}, {"date": "2026-06-29", "risk_score": 25.9}], "top_critical": [{"date": "2026-06-29", "store_id": 299, "sku_id": 178, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 1.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 181, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 1.43, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 299, "sku_id": 187, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 1.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 56, "sku_id": 9, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 2.43, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 56, "sku_id": 14, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 10.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 55, "sku_id": 140, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 1.43, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 239, "sku_id": 76, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 5.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 239, "sku_id": 86, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 7.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 178, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 0.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 56, "sku_id": 28, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 3.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 0, "sku_id": 104, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 4.07, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 55, "sku_id": 167, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 8.07, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 55, "sku_id": 148, "category": "Baby Care", "on_hand_units": 1.7, "velocity_14d": 2.07, "days_of_supply": 0.82, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-30"}, {"date": "2026-06-29", "store_id": 55, "sku_id": 150, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 9.93, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 142, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 3.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 130, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 13.0, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 101, "sku_id": 169, "category": "Beverages", "on_hand_units": 1.54, "velocity_14d": 3.21, "days_of_supply": 0.48, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 101, "sku_id": 182, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 2.36, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 101, "sku_id": 183, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 5.86, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 88, "category": "Beauty", "on_hand_units": 0.0, "velocity_14d": 2.71, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 148, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 2.14, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 151, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 1.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 270, "sku_id": 132, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 5.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 270, "sku_id": 137, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 2.07, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 101, "sku_id": 155, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 3.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 150, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 10.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 151, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 1.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 180, "category": "Beauty", "on_hand_units": 0.0, "velocity_14d": 2.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 188, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 2.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 160, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 7.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 189, "sku_id": 20, "category": "Beauty", "on_hand_units": 1.17, "velocity_14d": 2.29, "days_of_supply": 0.51, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-30"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 113, "category": "Beauty", "on_hand_units": 0.0, "velocity_14d": 2.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 116, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 5.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 270, "sku_id": 127, "category": "Cold & Flu", "on_hand_units": 1.81, "velocity_14d": 5.07, "days_of_supply": 0.36, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 26, "sku_id": 58, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 5.36, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 127, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 6.36, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 102, "sku_id": 19, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 3.86, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 102, "sku_id": 25, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 3.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 188, "sku_id": 75, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 0.36, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 102, "sku_id": 33, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 3.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 102, "sku_id": 34, "category": "Beauty", "on_hand_units": 0.0, "velocity_14d": 5.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 141, "sku_id": 195, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 4.57, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 0, "sku_id": 165, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 4.07, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 161, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 14.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 18, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 13.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 38, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 1.21, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 64, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 4.93, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 98, "category": "Baby Care", "on_hand_units": 0.0, "velocity_14d": 9.86, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 71, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 10.64, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 74, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 0.93, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 84, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 3.29, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 143, "sku_id": 93, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 17.14, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 3, "category": "Beverages", "on_hand_units": 2.29, "velocity_14d": 2.93, "days_of_supply": 0.78, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-30"}, {"date": "2026-06-29", "store_id": 141, "sku_id": 192, "category": "Cold & Flu", "on_hand_units": 0.0, "velocity_14d": 2.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 299, "sku_id": 54, "category": "Beauty", "on_hand_units": 2.5, "velocity_14d": 1.5, "days_of_supply": 1.67, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-07-01"}, {"date": "2026-06-29", "store_id": 299, "sku_id": 62, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 9.36, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 299, "sku_id": 63, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 10.07, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 55, "category": "Beverages", "on_hand_units": 0.0, "velocity_14d": 1.79, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 142, "sku_id": 60, "category": "Snacks", "on_hand_units": 0.0, "velocity_14d": 1.43, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}, {"date": "2026-06-29", "store_id": 299, "sku_id": 19, "category": "Household", "on_hand_units": 0.0, "velocity_14d": 6.5, "days_of_supply": 0.0, "risk_score": 100.0, "risk_tier": "Critical", "projected_stockout_date": "2026-06-29"}], "benchmark": {"small": {"rows": 300000, "groups": 5000, "feature_engineering_seconds": 11.61}, "medium": {"rows": 3600000, "groups": 30000, "feature_engineering_seconds": 83.5}, "full_chain": {"rows": 10800000, "groups": 60000, "feature_engineering_seconds": 155.69}}};
+
+const tierColor = {Critical:'#FF5A36', High:'#F2A73B', Watch:'#4C9AFF', Low:'#2FBF8F'};
+
+// ---- Header / KPIs ----
+document.getElementById('asOfDate').textContent = DATA.summary.as_of_date;
+document.getElementById('kpiCritical').textContent = DATA.summary.critical_count.toLocaleString();
+document.getElementById('kpiHigh').textContent = DATA.summary.high_count.toLocaleString();
+document.getElementById('kpiAvg').innerHTML = DATA.summary.avg_risk + '<span class="unit">/100</span>';
+document.getElementById('kpiRuntime').innerHTML = DATA.summary.pipeline_timings.total_seconds.toFixed(0) + '<span class="unit">s</span>';
+
+// ---- Manifest ----
+const manifestEl = document.getElementById('manifest');
+DATA.top_critical.forEach((row, i) => {
+  const pct = Math.max(0, Math.min(100, row.risk_score));
+  const div = document.createElement('div');
+  div.className = 'ticket';
+  div.innerHTML = `
+    <div class="rank">${String(i+1).padStart(2,'0')}</div>
+    <div class="item-name">
+      <span class="sku">SKU ${row.sku_id} · Store ${row.store_id}</span>
+      <span class="meta">${row.category} · on-hand ${row.on_hand_units}u · stockout proj. ${row.projected_stockout_date}</span>
+    </div>
+    <div class="gauge-wrap">
+      <div class="gauge"><div class="gauge-fill" style="width:${pct}%; background:${tierColor[row.risk_tier]}"></div></div>
+      <span class="dos-label">${row.days_of_supply.toFixed(1)}d supply</span>
+    </div>
+    <div class="tier-pill tier-${row.risk_tier}">${row.risk_tier}</div>
+  `;
+  manifestEl.appendChild(div);
+});
+
+// ---- Category chart ----
+new Chart(document.getElementById('categoryChart'), {
+  type: 'bar',
+  data: {
+    labels: DATA.category_breakdown.map(c => c.category),
+    datasets: [{
+      label: 'Avg risk score',
+      data: DATA.category_breakdown.map(c => c.avg_risk),
+      backgroundColor: '#F2A73B',
+      borderRadius: 3,
+      maxBarThickness: 26,
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'#8B93A6', font:{size:10.5}}, grid:{display:false}},
+      y:{ticks:{color:'#8B93A6', font:{size:10}}, grid:{color:'#2B3040'}, beginAtZero:true}
+    }
+  }
+});
+
+// ---- Trend chart ----
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: DATA.risk_trend.map(d => d.date.slice(5)),
+    datasets: [{
+      data: DATA.risk_trend.map(d => d.risk_score),
+      borderColor:'#4C9AFF', backgroundColor:'rgba(76,154,255,.12)',
+      fill:true, tension:.35, pointRadius:0, borderWidth:2,
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'#5C6478', font:{size:9.5}, maxRotation:0}, grid:{display:false}},
+      y:{ticks:{color:'#5C6478', font:{size:9.5}}, grid:{color:'#2B3040'}}
+    }
+  }
+});
+
+// ---- Store floor grid ----
+const floorEl = document.getElementById('floorGrid');
+const sortedStores = [...DATA.store_risk].sort((a,b)=>a.store_id-b.store_id);
+sortedStores.forEach(s => {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  let color = tierColor.Low;
+  if (s.avg_risk >= 45) color = tierColor.Critical;
+  else if (s.avg_risk >= 32) color = tierColor.High;
+  else if (s.avg_risk >= 20) color = tierColor.Watch;
+  cell.style.background = color;
+  cell.style.opacity = 0.35 + Math.min(s.avg_risk,60)/60*0.65;
+  cell.setAttribute('data-tip', `Store ${s.store_id} · risk ${s.avg_risk} · ${s.critical_count} critical`);
+  floorEl.appendChild(cell);
+});
+
+// ---- Benchmark chart ----
+const benchLabels = Object.keys(DATA.benchmark);
+new Chart(document.getElementById('benchChart'), {
+  type: 'bar',
+  data: {
+    labels: ['300K rows\n5,000 series', '3.6M rows\n30,000 series', '10.8M rows\n60,000 series'],
+    datasets: [{
+      label: 'Feature engineering time (CPU, pandas)',
+      data: benchLabels.map(k => DATA.benchmark[k].feature_engineering_seconds),
+      backgroundColor: ['#4C9AFF', '#F2A73B', '#FF5A36'],
+      borderRadius: 4,
+      maxBarThickness: 70,
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{
+      legend:{display:false},
+      title:{display:true, text:'Measured on this machine — CPU pandas, no GPU', color:'#8B93A6', font:{size:11, weight:'normal'}}
+    },
+    scales:{
+      x:{ticks:{color:'#8B93A6', font:{size:10.5}}, grid:{display:false}},
+      y:{ticks:{color:'#8B93A6', font:{size:10}, callback:(v)=>v+'s'}, grid:{color:'#2B3040'}, title:{display:true,text:'seconds',color:'#5C6478'}}
+    }
+  }
+});
+</script>
+</body>
+</html>
